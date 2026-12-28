@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "triggers": {
+    "Berechtigung 001": "Anna",
+    "Berechtigung 002": "Ben"
+  },
+  "security_areas": {},
+  "doors": {
+    "Haustür": ["0x0510", "0x0511", "0x0512"],
+    "Keller": ["0x0518", "0x0519", "0x051a"]
+  },
+  "points": {
+    "MELDEBEREICHE:80": { "fallback_name": "Haustür Riegel" },
+    "MELDEBEREICHE:81": { "fallback_name": "Haustür Kontakt" },
+    "MELDEBEREICHE:82": { "fallback_name": "Keller Riegel" },
+    "MELDEBEREICHE:83": { "fallback_name": "Keller Kontakt" },
+    "MELDEBEREICHE:84": { "fallback_name": "Notruf" },
+    "MELDEBEREICHE:85": { "fallback_name": "Terrassentür" },
+    "MELDEBEREICHE:86": { "fallback_name": "Fenster Küche" },
+    "MELDEBEREICHE:87": { "fallback_name": "Fenster Büro" },
+    "MELDEBEREICHE:88": { "fallback_name": "Sabotage" },
+    "MELDEBEREICHE:89": { "name": "Fenster Dachboden" },
+    "MELDEBEREICHE:8A": { "name": "Bewegung Flur" },
+    "MELDEGRUPPEN:00": { "fallback_name": "Haustür Riegel" },
+    "MELDEGRUPPEN:01": { "fallback_name": "Haustür Kontakt" },
+    "MELDEGRUPPEN:02": { "fallback_name": "Keller Riegel" },
+    "MELDEGRUPPEN:03": { "fallback_name": "Keller Kontakt" },
+    "MELDEGRUPPEN:04": { "fallback_name": "Notruf" },
+    "MELDEGRUPPEN:05": { "fallback_name": "Terrassentür" },
+    "MELDEGRUPPEN:06": { "fallback_name": "Fenster Küche" },
+    "MELDEGRUPPEN:07": { "fallback_name": "Fenster Büro" },
+    "MELDEGRUPPEN:20": { "fallback_name": "Fenster Dachboden" },
+    "MELDEGRUPPEN:30": { "fallback_name": "Bewegung Flur" },
+    "MELDEGRUPPEN:B2": { "hidden": true }
+  }
+}

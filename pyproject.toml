@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "telenot-api"
+version = "1.0.0b1"
+description = "Asynchronous API for Telenot Complex alarm systems (GMS) over a TCP-to-serial bridge"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "EPL-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{name = "flashjmp"}]
+dependencies = []
+keywords = ["telenot", "gms", "alarm", "home-automation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: AsyncIO",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Home Automation",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Source = "https://github.com/flashjmp/telenot-api"
+Changelog = "https://github.com/flashjmp/telenot-api/blob/main/CHANGELOG.md"
+Issues = "https://github.com/flashjmp/telenot-api/issues"
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "ruff>=0.5", "mypy>=1.10"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "docs", "examples", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/telenot_api"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
