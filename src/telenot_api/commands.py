@@ -86,5 +86,13 @@ class PendingCommand:
     type: CommandType
     area: int
     future: asyncio.Future
-    sent: bool = False
-    accepted: bool = False
+    sent: bool = False  # at least once; the panel may have received it
+    accepted: bool = False  # acknowledged by the panel; never sent again after that
+    attempts: int = 0
+    waiting: bool = False  # sent, and the panel has not answered yet
+    sent_at: float = 0.0  # loop time of the last attempt
+    answer_time: float = 0.0  # other telegrams may precede the ACK for this long
+
+    def may_be_answered(self, now: float) -> bool:
+        """Whether another telegram may only have crossed the command on the way."""
+        return self.waiting and now - self.sent_at < self.answer_time

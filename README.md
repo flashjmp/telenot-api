@@ -1,4 +1,13 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/flashjmp/telenot-api/main/docs/images/logo-dark.png">
+    <img src="https://raw.githubusercontent.com/flashjmp/telenot-api/main/docs/images/logo.png" width="408" alt="Telenot">
+  </picture>
+</p>
+
 # Telenot API
+
+**English** | [Deutsch](https://github.com/flashjmp/telenot-api/blob/main/README.de.md)
 
 Standalone asynchronous Python API for the Telenot Complex 400H, firmware **35.74**,
 over a TCP-to-serial bridge. No runtime dependencies; independent of Home Assistant.
@@ -213,6 +222,12 @@ the keypad.
   the panel before trying again.
 - Do not await a command inside an event listener; start a separate task.
 
+If the panel does not answer a command, it is sent again, up to three times in total
+(`command_attempts`). Commands normally wait for the panel's next poll, up to about 3 seconds.
+`TelenotConfig(immediate_commands=True)` or `--immediate` skips that wait, and the panel then
+reports the new state after about 0.5 instead of 3.4 seconds. Verified on firmware 35.74 for
+arming internally and disarming.
+
 Details and safeguards: [docs/commands.md](https://github.com/flashjmp/telenot-api/blob/main/docs/commands.md).
 
 ## Limitations
@@ -245,6 +260,12 @@ Many thanks to the people whose work made this possible:
 - **Michel Munzert** ([michelde](https://github.com/michelde)) for
   [michelde/telenot](https://github.com/michelde/telenot), the original adapter that this work
   started from.
+
+- **benji2k2** for the logo files, taken from
+  [benji2k2/ha_telenot](https://github.com/benji2k2/ha_telenot) (Apache License 2.0).
+
+TELENOT and its logo are trademarks of TELENOT ELECTRONIC GmbH and only identify the supported
+alarm system. This project is not affiliated with or endorsed by the company.
 
 ## Licence
 

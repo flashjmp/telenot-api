@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0b2
+
+- Repeats a command that the panel did not answer, up to three times in total
+  (`TelenotConfig.command_attempts`; 1 restores the old behaviour). Before each repeat it
+  waits for a new area status and checks again whether the command is still needed and
+  allowed. Commands the panel answered are never repeated.
+- New option `TelenotConfig.immediate_commands` (`command --immediate`): the first attempt does
+  not wait for the panel's next poll. The panel reports the new state about 0.5 seconds after
+  sending, instead of 3.4 seconds plus up to 3 seconds of waiting. Verified on firmware 35.74
+  for arming internally and disarming. Off by default.
+- German README and the Telenot logo in the documentation.
+- The `command` event contains the number of the `attempt`.
+
 ## 1.0.0b1
 
 First public release. Discovery, monitoring, arming, disarming, alarm reset and setting the

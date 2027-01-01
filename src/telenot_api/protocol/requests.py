@@ -11,6 +11,12 @@ from .stream import build_frame
 # a request or command sent then. After its last telegram it pauses about 3 s.
 IDLE_BEFORE_SENDING = 2.0
 
+# Only with ``TelenotConfig.immediate_commands``: silence before a command is sent without
+# waiting for a poll, longer than the gaps while the panel delivers telegrams (about 0.1 s).
+QUIET_BEFORE_COMMAND = 0.4
+# How long the panel has to acknowledge such a command. It took at most 0.06 s so far.
+ANSWER_TIME = 0.5
+
 INPUT_ADDRESSES = range(0x0000, 0x0500)
 REPORTING_AREA_ADDRESSES = range(0x0570, 0x05F0)
 

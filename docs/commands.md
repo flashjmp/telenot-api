@@ -14,7 +14,8 @@ plus the offset below. No PIN is part of any frame.
 
 "Production script" is a private JavaScript service that used the same frames on the test
 panel. For the reset, see [alarm-reset.md](alarm-reset.md). The API sends commands on its
-existing connection in reply to a poll, as discovery does.
+existing connection in reply to a poll, as discovery does. For an exception, see
+[Immediate sending](#immediate-sending-option).
 
 ## Timing
 
@@ -31,16 +32,47 @@ All 64 name requests of the recorded discovery were also sent after about 3 s. T
 therefore sends only after 2 s without telegrams. None of the eleven commands sent this way
 was ignored.
 
+If the panel does not acknowledge a command, the API sends it again, up to three times in
+total (`TelenotConfig.command_attempts`). It first waits for a new area status, because the
+panel may have acted and only its acknowledgement got lost. A repeat therefore follows about
+6.5 s after the attempt before it. Repeating is tested against a simulated panel only.
+
+### Immediate sending (option)
+
+With `TelenotConfig(immediate_commands=True)` or `command --immediate`, the first attempt does
+not wait for a poll. It is sent once nothing was received or sent for 0.4 s. The frames and all safeguards below stay the same.
+
+- The panel has 0.5 s to acknowledge. A poll that arrives in this time has probably crossed
+  the command and gets no extra acknowledgement.
+- If the panel ignores the command, it is repeated as described above, in reply to a poll.
+
+Recorded on firmware 35.74, arming internally and disarming:
+
+| | In reply to a poll (2 commands) | Immediate (6 commands) |
+|---|---|---|
+| Panel acknowledged after | 0.04–0.06 s | 0.04–0.06 s |
+| Panel polled again after | 3.1 s | 0.08–0.10 s |
+| New area status after | 3.4 s | 0.49–0.52 s |
+
+So the panel delivers the event and the new state at once if a command arrives during its
+pause, but waits for a full pause if the command answers a poll. All six commands were
+accepted at the first attempt. **Not recorded:** external arming, reset and clock, commands later
+in the pause (all six followed 0.4 s after a status), and a command that crosses a poll.
+
+[benji2k2/ha_telenot](https://github.com/benji2k2/ha_telenot) also sends this way.
+
 ## Safeguards
 
 - Off unless `TelenotConfig(enable_commands=True)`.
 - Needs an area status received on this connection within the last 15 seconds.
 - Arming only if the area is disarmed, has no alarm and reports ready. This is checked
   again when sending. Disarming is not restricted.
-- One command at a time, sent once, never repeated. If the area already has the requested
-  state, nothing is sent.
+- One command at a time. It is repeated only if the panel did not answer at all and the new
+  area status still allows it; never after an acknowledgement, a negative reply or a lost
+  connection. If the area already has the requested state, nothing is sent.
 - Reset only if the area is disarmed with an active alarm.
-- If the panel sends anything else before acknowledging, the command counts as ignored.
+- If the panel sends anything else before acknowledging, that attempt counts as
+  ignored.
 - Clock only on request, never on a schedule, and only if all known areas are disarmed
   without alarm. Years outside 2026–2099 are refused.
 - Success means the area status shows the requested state. Otherwise `CommandFailed` is

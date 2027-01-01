@@ -13,6 +13,11 @@ class TelenotConfig:
     reconnect_max_delay: float = 30.0
     enable_commands: bool = False  # allow arming and disarming
     command_timeout: float = 30.0  # seconds to send a command and see it confirmed
+    # How often a command is sent if the panel does not answer it. 1 means never repeated.
+    command_attempts: int = 3
+    # Send commands as soon as the line is quiet instead of waiting for the next poll. The
+    # panel then reports the new state after 0.5 s instead of 3.4 s. Repeats wait for a poll.
+    immediate_commands: bool = False
     # The panel sends states only to a client that acknowledges its telegrams.
     # Disable only if another client on the same bridge already does so.
     acknowledge: bool = True
@@ -37,6 +42,8 @@ class TelenotConfig:
             raise ValueError("reconnect_max_delay must be >= reconnect_min_delay")
         if self.command_timeout <= 0:
             raise ValueError("command_timeout must be positive")
+        if self.command_attempts < 1:
+            raise ValueError("command_attempts must be at least 1")
         if self.enable_commands and not self.acknowledge:
             raise ValueError("commands need acknowledge=True; they are sent in reply to a poll")
         if self.event_max_age <= 0:

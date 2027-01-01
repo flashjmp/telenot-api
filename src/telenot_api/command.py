@@ -92,12 +92,17 @@ def main(argv: list[str] | None = None) -> int:
         "--discovery", type=Path,
         help="For areas other than 1, unless security_areas in --config lists them",
     )
+    parser.add_argument(
+        "--immediate", action="store_true",
+        help="Do not wait for the panel's next poll (about 3 to 6 s faster)",
+    )
     parser.add_argument("--capture", type=Path, help="Append timestamped RX/TX hex to this file")
     args = parser.parse_args(argv)
     command = _NAMES[args.command]
     try:
         config = TelenotConfig(
-            host=args.host, port=args.port, enable_commands=True, timezone=args.timezone
+            host=args.host, port=args.port, enable_commands=True, timezone=args.timezone,
+            immediate_commands=args.immediate,
         )
         if command is CommandType.SET_CLOCK:
             now = local_now(config)

@@ -12,3 +12,8 @@ Licensed under EPL-2.0, https://github.com/smarthomej/addons
 
 Thanks to Ronny Grun (https://github.com/rogrun), author of that binding, and to
 Michel Munzert (https://github.com/michelde) for https://github.com/michelde/telenot.
+
+The logo files in docs/images/ come from https://github.com/benji2k2/ha_telenot
+(Copyright 2026 benji2k2, Apache License 2.0). They show the TELENOT logo, a trademark of
+TELENOT ELECTRONIC GmbH, and only identify the supported alarm system. They are not covered
+by the EPL-2.0.

@@ -49,7 +49,7 @@ from .protocol.records import (
     clear_bits,
     without_stale_polls,
 )
-from .protocol.requests import ACK, IDLE_BEFORE_SENDING
+from .protocol.requests import ACK, ANSWER_TIME, IDLE_BEFORE_SENDING, QUIET_BEFORE_COMMAND
 from .transport import TCPTransport
 
 _LOGGER = logging.getLogger(__name__)
@@ -119,6 +119,8 @@ class TelenotClient:
         self._area_seen: dict[int, float] = {}  # loop time of the last status
         self._run_task: asyncio.Task | None = None
         self._last_frame = 0.0  # loop time of the last valid telegram
+        self._last_traffic = 0.0  # loop time of the last bytes in either direction
+        self._handling = False  # received bytes are being processed
 
     @property
     def connected(self) -> bool:
@@ -164,7 +166,7 @@ class TelenotClient:
         # decode or acknowledge them.
         for data in await self.transport.drain_backlog(self.config.read_size):
             await self._emit_raw(data, backlog=True)
-        self._last_frame = asyncio.get_running_loop().time()
+        self._last_frame = self._last_traffic = asyncio.get_running_loop().time()
         while not self._stopping.is_set():
             silent = asyncio.get_running_loop().time() - self._last_frame
             data = await self.transport.receive(
@@ -175,9 +177,14 @@ class TelenotClient:
                     "connected": False, "reason": "peer_closed"
                 })
                 raise TelenotConnectionError("TCP bridge closed the connection")
-            timestamp = await self._emit_raw(data, backlog=False)
-            for frame in without_stale_polls(self.stream_decoder.feed(data)):
-                await self._handle_frame(frame, timestamp)
+            self._last_traffic = asyncio.get_running_loop().time()
+            self._handling = True
+            try:
+                timestamp = await self._emit_raw(data, backlog=False)
+                for frame in without_stale_polls(self.stream_decoder.feed(data)):
+                    await self._handle_frame(frame, timestamp)
+            finally:
+                self._handling = False
 
     async def _emit_raw(self, data: bytes, backlog: bool) -> str:
         timestamp = _now()
@@ -223,10 +230,13 @@ class TelenotClient:
             and await self._send_command()
         ):
             return
+        if isinstance(message, Poll) and self._command and self._command.may_be_answered(now):
+            return  # it crossed an immediate command, which answers the poll
         if self.config.acknowledge:
             await self._send(ACK)
 
     async def _send(self, frame: bytes) -> None:
+        self._last_traffic = asyncio.get_running_loop().time()
         await self.transport.send(frame)
         await self.events.emit("gms_tx", {
             "timestamp": _now(), "bytes": frame, "hex": frame.hex(" ")
@@ -256,10 +266,12 @@ class TelenotClient:
         """Send one command and wait until the area status confirms it.
         ``SET_CLOCK`` ignores ``area``; see ``set_clock()``.
 
-        ``run()`` must be active in another task. The command is sent at most
-        once and never repeated. Returns at once if the area already has the
-        requested state. Raises ``CommandNotAllowed`` if nothing was sent, or
-        ``CommandFailed`` if it could not be sent or confirmed.
+        ``run()`` must be active in another task. If the panel does not answer
+        the command, it is sent again, up to ``config.command_attempts`` times in
+        total. It is never repeated once the panel has answered or the connection
+        was lost. Returns at once if the area already has the requested state.
+        Raises ``CommandNotAllowed`` if nothing was sent, or ``CommandFailed`` if
+        it could not be sent or confirmed.
         """
         if not self.config.enable_commands:
             raise CommandNotAllowed("commands are disabled; set enable_commands=True")
@@ -278,6 +290,8 @@ class TelenotClient:
         pending = self._command = PendingCommand(command, area, future)
         try:
             async with asyncio.timeout(self.config.command_timeout):
+                if self.config.immediate_commands:
+                    await self._send_when_quiet(pending)
                 await future
         except TimeoutError:
             reason = (
@@ -316,10 +330,26 @@ class TelenotClient:
             raise CommandNotAllowed(f"no current status for security area {number}")
         return self.security_areas[str(number)]
 
+    async def _send_when_quiet(self, pending: PendingCommand) -> None:
+        """First attempt without waiting for a poll, unless a suitable poll comes first."""
+        while not pending.sent and not pending.future.done():
+            wait = self._last_traffic + QUIET_BEFORE_COMMAND - asyncio.get_running_loop().time()
+            if wait > 0 or self._handling:
+                await asyncio.sleep(max(wait, 0.01))
+                continue
+            pending.answer_time = ANSWER_TIME
+            try:
+                await self._send_command()
+            except TelenotConnectionError:
+                self._fail_command("connection lost")
+
     async def _send_command(self) -> bool:
-        """Use this poll for the pending command, after checking it again."""
+        """Send the pending command, after checking it again."""
         pending = self._command
-        if pending is None or pending.sent or pending.future.done():
+        if (
+            pending is None or pending.accepted or pending.waiting or pending.future.done()
+            or not self._status_since_last_attempt(pending)
+        ):
             return False
         try:
             if self._is_done_or_allowed(pending.type, pending.area):
@@ -330,13 +360,33 @@ class TelenotClient:
                 else command_frame(pending.type, pending.area)
             )
         except (CommandNotAllowed, ValueError) as exc:
-            pending.future.set_exception(CommandNotAllowed(str(exc)))
+            if pending.sent:
+                self._fail_command(f"the panel did not answer, and a repeat was refused: {exc}")
+            else:
+                pending.future.set_exception(CommandNotAllowed(str(exc)))
             return False
-        pending.sent = True  # set first: a failed write may still reach the panel
-        _LOGGER.warning("Sending command %s for area %d", pending.type.value, pending.area)
+        # Set first: a failed write may still reach the panel.
+        pending.sent = pending.waiting = True
+        pending.attempts += 1
+        if pending.attempts > 1:
+            pending.answer_time = 0.0  # repeats answer a poll
+        pending.sent_at = asyncio.get_running_loop().time()
+        _LOGGER.warning(
+            "Sending command %s for area %d (attempt %d of %d)",
+            pending.type.value, pending.area, pending.attempts, self.config.command_attempts,
+        )
         await self._send(frame)
         await self._emit_command(pending, "sent")
         return True
+
+    def _status_since_last_attempt(self, pending: PendingCommand) -> bool:
+        """Repeat only after a newer status: the panel may have acted, and only its
+        acknowledgement got lost.
+        """
+        if not pending.sent:
+            return True
+        areas = [pending.area] if pending.area else self._area_numbers
+        return all(self._area_seen.get(area, 0.0) > pending.sent_at for area in areas)
 
     def _check_acceptance(self, message: Message) -> None:
         """The panel acknowledges a command it accepts before sending anything else."""
@@ -346,12 +396,16 @@ class TelenotClient:
         if isinstance(message, PointNotUsed):
             self._fail_command("the panel answered with a negative reply")
         elif isinstance(message, PanelAck):
-            pending.accepted = True
-        elif not pending.accepted:
-            self._fail_command("the panel did not acknowledge the command and probably ignored it")
+            pending.accepted, pending.waiting = True, False
+        elif pending.waiting and not pending.may_be_answered(self._last_frame):
+            pending.waiting = False
+            if pending.attempts >= self.config.command_attempts:
+                self._fail_command(
+                    "the panel did not acknowledge the command and probably ignored it"
+                )
         elif (
-            pending.type is CommandType.SET_CLOCK and isinstance(message, StateBitmap)
-            and not pending.future.done()
+            pending.accepted and pending.type is CommandType.SET_CLOCK
+            and isinstance(message, StateBitmap) and not pending.future.done()
         ):
             pending.future.set_result(None)  # accepted, and no negative reply followed
 
@@ -368,6 +422,7 @@ class TelenotClient:
             "area": pending.area or None,
             "status": status,
             "sent": pending.sent,
+            "attempt": pending.attempts,
         })
 
     def _area(self, number: int) -> SecurityArea:
